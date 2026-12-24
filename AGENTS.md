@@ -19,7 +19,7 @@ PowerShell 5.1. Licence: PolyForm Shield 1.0.0 (source-available, `LICENSE.md`).
 # lint:     (part of check.sh)
 # build:    none
 ```
-CI (`.github/workflows/ci.yml`) parses every `.ps1` on `ubuntu-latest`, runs `scripts/check.sh` with PSScriptAnalyzer pinned, and parses every `.ps1` with Windows PowerShell 5.1 on `windows-latest`. A parse check can't
+CI (`.github/workflows/ci.yml`) parses every `.ps1` on `ubuntu-latest`, runs `scripts/check.sh` with PSScriptAnalyzer and Pester pinned (`PSSA_VERSION`, `PESTER_VERSION`), and parses every `.ps1` with Windows PowerShell 5.1 on `windows-latest`. A parse check can't
 exercise the OOBE flow: any behaviour change also needs a real OOBE run on a test device, and
 the PR should say whether that run happened.
 
@@ -29,8 +29,9 @@ No deploy workflow. `https://setkernel.net/ap` is a Cloudflare redirect rule (30
 setkernel's infrastructure code (not in this repo). So a merge to `main` reaches devices
 within minutes. Pinning the served revision is a change to that redirect, not only to this repo;
 README "Hardening before fleet rollout" lists the pinning work. Done so far: `register.ps1` pins `Get-WindowsAutopilotInfo` to 3.9
-(`Install-Script -RequiredVersion 3.9`), to be confirmed by the next real OOBE run. Not done: the served revision, the SHA-256
-in the one-liner, and the uploader's modules. For the modules, `register.ps1` logs an `Installed module: <name> <version>`
+(`Install-Script -RequiredVersion 3.9`), to be confirmed by the next real OOBE run; and each `v*` tag runs
+`.github/workflows/release.yml`, which publishes a release with `register.ps1`, its SHA-256 and the hash-checked one-liner
+for that commit. Not done: the served revision (the redirect still points at `main`) and the uploader's modules. For the modules, `register.ps1` logs an `Installed module: <name> <version>`
 line for each module the uploader installed; a test-device OOBE run with `AP_NOSHUTDOWN=1` keeps that log.
 
 ## Layout
@@ -38,7 +39,8 @@ line for each module the uploader installed; a test-device OOBE run with `AP_NOS
 - `scripts/check.sh`: offline parse, Windows PowerShell 5.1 syntax, lint and test check.
 - `tests/register.Tests.ps1`: Pester 5 tests of register.ps1's pure functions, loaded from its AST
   (the script itself is never run).
-- `.github/workflows/ci.yml`: parse check, `scripts/check.sh` with PSScriptAnalyzer, and a Windows PowerShell 5.1 parse.
+- `.github/workflows/ci.yml`: parse check, `scripts/check.sh` with PSScriptAnalyzer and Pester, and a Windows PowerShell 5.1 parse.
+- `.github/workflows/release.yml`: on a `v*` tag, a GitHub release with `register.ps1` and its SHA-256.
 
 ## Traps and don't-touch
 - Keep the repository name and public visibility: the redirect URL depends on both.
