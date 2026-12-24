@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Offline checks: parse register.ps1, refuse syntax Windows PowerShell 5.1 can't run, lint it with
 # PSScriptAnalyzer and run the Pester tests in tests/ (each of those two when installed).
+# CI pins the module versions: PSSA_VERSION and PESTER_VERSION, when set, load exactly that version.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v pwsh >/dev/null 2>&1 || { echo "check: pwsh is not installed" >&2; exit 1; }
@@ -30,6 +31,10 @@ if ($newer) {
     "check: register.ps1 uses only Windows PowerShell 5.1 syntax"
 }
 
+if ($env:PSSA_VERSION) {
+    Import-Module PSScriptAnalyzer -RequiredVersion $env:PSSA_VERSION -ErrorAction Stop
+    "check: PSScriptAnalyzer $env:PSSA_VERSION loaded"
+}
 if (Get-Module -ListAvailable PSScriptAnalyzer) {
     $findings = @(Invoke-ScriptAnalyzer -Path register.ps1 -Severity Error)
     $compat = @{ IncludeRules = @('PSUseCompatibleSyntax'); Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } } }
@@ -41,7 +46,9 @@ if (Get-Module -ListAvailable PSScriptAnalyzer) {
 }
 
 if (Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -ge 5 }) {
-    Import-Module Pester -MinimumVersion 5.0.0
+    if ($env:PESTER_VERSION) { Import-Module Pester -RequiredVersion $env:PESTER_VERSION -ErrorAction Stop }
+    else { Import-Module Pester -MinimumVersion 5.0.0 }
+    "check: Pester $((Get-Module Pester).Version) loaded"
     $cfg = New-PesterConfiguration
     $cfg.Run.Path = 'tests'
     $cfg.Run.PassThru = $true
