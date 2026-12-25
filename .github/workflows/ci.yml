@@ -43,7 +43,7 @@ jobs:
           if ($failed) { exit 1 }
 
   check:
-    name: check.sh (parse and PSScriptAnalyzer)
+    name: check.sh (parse, PSScriptAnalyzer and Pester)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,11 +51,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install PSScriptAnalyzer 1.25.0
+      # check.sh skips lint or tests when a module is missing, so a failed install fails the job here instead.
+      - name: Install PSScriptAnalyzer 1.25.0 and Pester 5.7.1
         shell: pwsh
-        run: Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+        run: |
+          Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -ErrorAction Stop
+          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck -ErrorAction Stop
 
+      # The runner image may ship other versions of both modules; these load exactly the pinned ones.
       - name: Run scripts/check.sh
+        env:
+          PSSA_VERSION: 1.25.0
+          PESTER_VERSION: 5.7.1
         run: ./scripts/check.sh
 
   parse-ps51:

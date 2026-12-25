@@ -36,9 +36,8 @@ then powers off. Ship it. If anything fails or can't be confirmed, it stays on a
 
 ## Short URL (this repo → `setkernel.net/ap`)
 A Cloudflare **Redirect Rule** — `setkernel.net/ap` → 302 → this repo's raw `register.ps1` on `main`. `irm` follows
-the redirect. The rule is managed as code in
-[`setkernel-cloudflare`](https://github.com/setkernel/setkernel-cloudflare) (`stacks/edge/rulesets.tf`,
-`setkernel_net_redirects`), so pinning the served revision is a change there. (An earlier Cloudflare Worker for the
+the redirect. The rule is managed in setkernel's infrastructure code (not in this repo), so pinning the served
+revision is a change there. (An earlier Cloudflare Worker for the
 same path was removed from this repo on 2026-10-06; the redirect rule runs before Workers, so it never served.)
 
 ## Hardening before fleet rollout
@@ -46,10 +45,16 @@ This runs **elevated, at the most privileged moment** (OOBE), via `irm | iex`. O
 validated a working run, pin the supply chain so a single push or a PSGallery update can't change what the fleet executes:
 1. **Serve an immutable revision**, not `main`. In the redirect rule's `target_url` use a specific commit SHA or tag
    (`…/setkernel/autopilot/<commit-sha>/register.ps1`) and bump it deliberately per release.
-2. **Verify a SHA-256** in the one-liner instead of bare `irm | iex` (it runs a `.ps1` file, so it keeps the
-   `Set-ExecutionPolicy` step: OOBE's default policy blocks script files):
+2. **Verify a SHA-256** in the one-liner instead of bare `irm | iex` — done per release: pushing a `v*` tag runs
+   `.github/workflows/release.yml`, which publishes a GitHub release with `register.ps1`, `register.ps1.sha256` and,
+   in its notes, this one-liner with that commit's SHA and hash filled in. It fetches the commit's raw file directly,
+   so it works before the redirect is pinned. It runs a `.ps1` file, so it keeps the `Set-ExecutionPolicy` step
+   (OOBE's default policy blocks script files):
    ```powershell
-   Set-ExecutionPolicy Bypass -Scope Process -Force; $f="$env:TEMP\reg.ps1"; irm https://setkernel.net/ap -OutFile $f; if((Get-FileHash $f -Algorithm SHA256).Hash -ne '<PINNED-SHA256>'){throw 'hash mismatch'}; & $f
+   Set-ExecutionPolicy Bypass -Scope Process -Force; $f="$env:TEMP\reg.ps1"; irm https://raw.githubusercontent.com/setkernel/autopilot/<commit-sha>/register.ps1 -OutFile $f; if((Get-FileHash $f -Algorithm SHA256).Hash -ne '<release-SHA256>'){throw 'hash mismatch'}; & $f
    ```
+   Not done: the short URL still serves `main` (step 1), so a hash-checked `irm https://setkernel.net/ap` breaks
+   after the next push. Use the release's one-liner until the redirect points at the release commit.
 3. **Pin the uploader version** — done: `register.ps1` installs `Get-WindowsAutopilotInfo` with `-RequiredVersion 3.9` (the PSGallery latest on 2026-12-11). 3.9 is not yet confirmed: the next real OOBE run on a test device must validate it. The modules the uploader installs for `-Online` are not pinned yet. To get the list, run the next test-device OOBE with `$env:AP_NOSHUTDOWN='1'` (a successful shipping run deletes the log): the log then has one `Installed module: <name> <version>` line for each module the uploader installed.
-4. Restrict who can push to `main` and who can edit the `setkernel.net` zone.
+4. Restrict who can push to `main` and who can edit the `setkernel.net` zone. Push rights on `main` were reviewed on
+   2026-12-11 (the owner as admin, the four seats with write, no one else). Edit rights on the zone are not reviewed yet.

@@ -1,0 +1,50 @@
+name: Release
+
+# Pushing a tag v* publishes a GitHub release with register.ps1, its SHA-256, and the hash-checked
+# one-liner for that commit in the notes (README "Hardening before fleet rollout").
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish register.ps1 and its SHA-256
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write the hash and the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          hash=$(sha256sum register.ps1 | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')
+          printf '%s  register.ps1\n' "$hash" > register.ps1.sha256
+          url="https://raw.githubusercontent.com/$REPO/$SHA/register.ps1"
+          cat > notes.md <<EOF
+          register.ps1 at commit $SHA ($TAG)
+
+          SHA-256: \`$hash\`
+
+          Hash-checked one-liner (Shift+F10 at OOBE, then \`powershell\`):
+
+          \`\`\`powershell
+          Set-ExecutionPolicy Bypass -Scope Process -Force; \$f="\$env:TEMP\\reg.ps1"; irm $url -OutFile \$f; if((Get-FileHash \$f -Algorithm SHA256).Hash -ne '$hash'){throw 'hash mismatch'}; & \$f
+          \`\`\`
+          EOF
+          cat register.ps1.sha256 notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" register.ps1 register.ps1.sha256 --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag
